@@ -1,0 +1,42 @@
+# Python
+__pycache__/
+*.py[cod]
+*.so
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+/tmp/
+
+# Local release-audit records
+/RELEASE_AUDIT_REPORT.md
+/RELEASE_VERIFICATION_REPORT.md
+
+# Environments and editors
+.venv/
+venv/
+.idea/
+.vscode/
+*.swp
+
+# Local data and pretrained weights
+/datasets/
+/pretrained/
+
+# Training and evaluation outputs
+outputs/
+checkpoints/
+logs/
+/RGBNT201/
+/RGBNT100/
+/MSVR310/
+*.log
+*.pth
+*.pt
+*.ckpt
+re.txt
+
+# Generated figures and platform files
+gradcam_vis/
+TSNE/
+.DS_Store
+Thumbs.db

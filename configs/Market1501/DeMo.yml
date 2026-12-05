@@ -1,0 +1,62 @@
+MODEL:
+  TRANSFORMER_TYPE: 'ViT-B-16'
+  STRIDE_SIZE: [ 16, 16 ]
+  SIE_CAMERA: True
+  DIRECT: 1
+  SIE_COE: 1.0
+  ID_LOSS_WEIGHT: 0.25
+  TRIPLET_LOSS_WEIGHT: 1.0
+  # True: use visible/NIR/thermal fixed prefixes without per-image captions.
+  # False: all three modalities use the same generic person template.
+  PREFIX: True
+  # Number of learnable X prompt tokens. Set to 0 to disable them.
+  TEXT_PROMPT: 2
+  GLOBAL_LOCAL: True
+  HDM: True
+  ATM: True
+  HEAD: 4
+  INVERSE: False
+  isText: True
+  USE_PROTOTYPE: True
+  PROTOTYPE_WEIGHT: 0.10
+
+INPUT:
+  SIZE_TRAIN: [ 256, 128 ]
+  SIZE_TEST: [ 256, 128 ]
+  PROB: 0.5
+  RE_PROB: 0.5
+  PADDING: 10
+
+DATALOADER:
+  SAMPLER: 'softmax_triplet'
+  NUM_INSTANCE: 8
+  NUM_WORKERS: 14
+
+DATASETS:
+  NAMES: ('market1501')
+  # May point either to Market1501-MM itself or to its parent directory.
+  ROOT_DIR: '..'
+  # False: prompt-only mode, no JSON files are required.
+  # True: load per-image descriptions from MARKET1501_TEXT_DIR.
+  MARKET1501_USE_TEXT: False
+  # Empty defaults to <Market1501-MM>/text. A relative path is resolved from
+  # Market1501-MM; an absolute server path is used unchanged.
+  MARKET1501_TEXT_DIR: ''
+
+SOLVER:
+  BASE_LR: 0.00035
+  WARMUP_ITERS: 10
+  MAX_EPOCHS: 50
+  OPTIMIZER_NAME: 'Adam'
+  IMS_PER_BATCH: 128
+  EVAL_PERIOD: 1
+
+TEST:
+  IMS_PER_BATCH: 128
+  RE_RANKING: 'no'
+  WEIGHT: ''
+  NECK_FEAT: 'before'
+  FEAT_NORM: 'yes'
+  MISS: "nothing"
+
+OUTPUT_DIR: './Market1501'
