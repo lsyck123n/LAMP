@@ -59,6 +59,10 @@ _C.MODEL.isText = False
 _C.MODEL.USE_PROTOTYPE = True
 _C.MODEL.PROTOTYPE_WEIGHT = 0.10
 _C.MODEL.FGPA_LOSS_WEIGHT = 0.05
+_C.MODEL.FGPA_SINKHORN_EPS = 0.3
+_C.MODEL.FGPA_MAX_ITER = 50
+_C.MODEL.FGPA_TOL = 1e-4
+_C.MODEL.FGPA_DAMPING = 0.5
 
 # -----------------------------------------------------------------------------
 # INPUT

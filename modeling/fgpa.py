@@ -62,7 +62,7 @@ def project_coupling(T, a, b, max_iter=50):
 
 
 def structure_aware_sinkhorn(a, b, feature_cost, D_A, D_B, gamma, eps,
-                             sinkhorn_maxiter=50, fgw_maxiter=5,
+                             sinkhorn_maxiter=50, fgw_maxiter=50,
                              tol=1e-4, damping=0.5):
     """
     Compute a stable entropic FGW coupling by fixed-point linearization.
@@ -84,7 +84,6 @@ def structure_aware_sinkhorn(a, b, feature_cost, D_A, D_B, gamma, eps,
         detached_feature = feature_cost.detach()
         detached_D_A = D_A.detach()
         detached_D_B = D_B.detach()
-
         for _ in range(fgw_maxiter):
             structural_cost = fgw_structural_cost(
                 detached_D_A, detached_D_B, T, a, b
@@ -108,7 +107,8 @@ def structure_aware_sinkhorn(a, b, feature_cost, D_A, D_B, gamma, eps,
             T = T_next
 
         T = project_coupling(T.clamp_min(0.0), a, b)
-        return T / T.sum().clamp_min(1e-16)
+        T = T / T.sum().clamp_min(1e-16)
+        return T
 
 
 def safe_mean(tensor):
@@ -137,7 +137,7 @@ class FusedGeometricPrototypeAlignment(nn.Module):
                  lambda_vv: float = 1.0,
                  lambda_tv: float = 0.5,
                  fallback_penalty: float = 1e2,
-                 fgw_maxiter: int = 5,
+                 fgw_maxiter: int = 50,
                  fgw_tol: float = 1e-4,
                  fgw_damping: float = 0.5):
         super().__init__()
@@ -296,8 +296,8 @@ class FusedGeometricPrototypeAlignment(nn.Module):
             vis_list.append(proto_buf[c].detach())       # detached to prevent visual updates
         text_proto = torch.stack(text_list, dim=0)
         vis_proto = torch.stack(vis_list, dim=0)
-        # Here we allow only feature transport cost to be primary for text->visual
-        # but still use _fgw_pair for consistency (it includes structural term).
+        # Use the same fused feature/structure objective as the visual pairs;
+        # the detached EMA side prevents this term from updating visual features.
         return self._fgw_pair(text_proto, vis_proto, tag)
 
     def forward(self,
@@ -307,7 +307,10 @@ class FusedGeometricPrototypeAlignment(nn.Module):
                 RGB_t_global,
                 NI_t_global,
                 TI_t_global,
-                labels):
+                labels,
+                RGB_tv_global=None,
+                NI_tv_global=None,
+                TI_tv_global=None):
         device = labels.device
         # squeeze shapes if (B,1,D)
         RGB_global = self._squeeze_feat(RGB_global).to(device)
@@ -316,6 +319,18 @@ class FusedGeometricPrototypeAlignment(nn.Module):
         RGB_t_global = self._squeeze_feat(RGB_t_global).to(device)
         NI_t_global = self._squeeze_feat(NI_t_global).to(device)
         TI_t_global = self._squeeze_feat(TI_t_global).to(device)
+        RGB_tv_global = (
+            RGB_global if RGB_tv_global is None
+            else self._squeeze_feat(RGB_tv_global).to(device)
+        )
+        NI_tv_global = (
+            NI_global if NI_tv_global is None
+            else self._squeeze_feat(NI_tv_global).to(device)
+        )
+        TI_tv_global = (
+            TI_global if TI_tv_global is None
+            else self._squeeze_feat(TI_tv_global).to(device)
+        )
 
         B = labels.size(0)
         if B == 0:
@@ -331,14 +346,15 @@ class FusedGeometricPrototypeAlignment(nn.Module):
         ni_text_protos, _ = self._batch_class_prototypes(NI_t_global, labels)
         ti_text_protos, _ = self._batch_class_prototypes(TI_t_global, labels)
 
-        # Update EMA visual buffers (no grad)
+        # Text-visual FGPA uses CLIP-space visual prototypes. The buffers keep
+        # their existing keys; only their representation semantics change.
         with torch.no_grad():
-            if RGB_global is not None:
-                self._ema_update_buffer(self.proto_rgb, RGB_global, labels)
-            if NI_global is not None:
-                self._ema_update_buffer(self.proto_ni, NI_global, labels)
-            if TI_global is not None:
-                self._ema_update_buffer(self.proto_ti, TI_global, labels)
+            if RGB_tv_global is not None:
+                self._ema_update_buffer(self.proto_rgb, RGB_tv_global, labels)
+            if NI_tv_global is not None:
+                self._ema_update_buffer(self.proto_ni, NI_tv_global, labels)
+            if TI_tv_global is not None:
+                self._ema_update_buffer(self.proto_ti, TI_tv_global, labels)
 
         # Visual-Visual FGW (class-class on batch prototypes)
         loss_vv = torch.tensor(0.0, device=device, dtype=torch.float32)
@@ -365,4 +381,4 @@ class FusedGeometricPrototypeAlignment(nn.Module):
         # The two FGW terms are non-negative; keep the aggregate bounded for AMP.
         total_loss_clamped = total_loss.clamp(min=0.0, max=1e4).to(dtype=torch.float32)
 
-        return total_loss_clamped, None
+        return total_loss_clamped

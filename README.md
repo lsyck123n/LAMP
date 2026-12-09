@@ -20,6 +20,10 @@
 
 <p align="center"><sub>* Corresponding author</sub></p>
 
+## News 📢
+
+- 🎉 **LAMP has been accepted to NeurIPS 2026!**
+
 ## Overview
 
 **LAMP** is a multi-modal object re-identification framework for RGB, near-infrared, and thermal-infrared imagery. It treats language as an explicit control signal that provides stable semantic priors for sample-adaptive modality fusion. To preserve identity-level relations across heterogeneous modalities, LAMP further formulates prototype alignment as a Fused Gromov-Wasserstein problem that jointly considers feature correspondence and relational geometry.
@@ -97,7 +101,7 @@ cd LAMP
 
 ### 2. Create the environment
 
-The reference environment uses Python 3.8.18, PyTorch 1.12.0, torchvision 0.13.0, torchaudio 0.12.0, and CUDA 11.3.
+The reference environment uses Python 3.8.18, PyTorch 1.12.0+cu113, torchvision 0.13.0+cu113, torchaudio 0.12.0+cu113, and CUDA 11.3.
 
 ```bash
 conda create -n lamp python=3.8.18 -y
@@ -111,7 +115,7 @@ Install the CUDA-matched PyTorch packages first:
 python -m pip install \
   torch==1.12.0+cu113 \
   torchvision==0.13.0+cu113 \
-  torchaudio==0.12.0 \
+  torchaudio==0.12.0+cu113 \
   --extra-index-url https://download.pytorch.org/whl/cu113
 ```
 
@@ -126,7 +130,8 @@ python -m pip install -r requirements.txt
 Verify the environment:
 
 ```bash
-python -c "import torch; print('PyTorch:', torch.__version__); print('CUDA runtime:', torch.version.cuda); print('CUDA available:', torch.cuda.is_available())"
+python -m pip check
+python -c "import torch, torchvision, torchaudio; print('PyTorch:', torch.__version__); print('torchvision:', torchvision.__version__); print('torchaudio:', torchaudio.__version__); print('CUDA runtime:', torch.version.cuda); print('CUDA available:', torch.cuda.is_available())"
 python train_net.py --help
 ```
 
@@ -143,6 +148,7 @@ LAMP/
 │   ├── safe.py             # Semantic-Assisted Feature Encoder
 │   ├── lmdr.py             # Language-Modulated Dynamic Routing
 │   └── fgpa.py             # Fused Geometric Prototype Alignment
+├── QwenVL_Anno/            # Bundled IDEA text annotations
 ├── solver/                 # Optimizer and scheduler construction
 ├── utils/                  # Logging and retrieval metrics
 ├── visualize/              # General visualization utilities
@@ -210,13 +216,18 @@ datasets/
 
 ### Text annotations
 
-The experiments use the modality-specific captions released in [IDEA's `QwenVL_Anno` directory](https://github.com/924973292/IDEA/tree/main/QwenVL_Anno). Copy the annotation directories to:
+The modality-specific captions released by [IDEA](https://github.com/924973292/IDEA/tree/main/QwenVL_Anno) are included in this repository under `QwenVL_Anno/`; no separate annotation download is required. LAMP resolves annotations in the following order:
 
-| IDEA source | LAMP destination |
-| --- | --- |
-| `QwenVL_Anno/RGBNT201/text/` | `datasets/RGBNT201/text/` |
-| `QwenVL_Anno/RGBNT100/text/` | `datasets/RGBNT100/rgbir/text/` |
-| `QwenVL_Anno/MSVR310/text/` | `datasets/MSVR310/text/` |
+1. A dataset-local `text/` directory, for compatibility with existing setups.
+2. The bundled `QwenVL_Anno/<dataset>/text/` directory.
+
+The resolved paths are:
+
+| Dataset | Optional dataset-local path | Bundled fallback |
+| --- | --- | --- |
+| RGBNT201 | `datasets/RGBNT201/text/` | `QwenVL_Anno/RGBNT201/text/` |
+| RGBNT100 | `datasets/RGBNT100/rgbir/text/` | `QwenVL_Anno/RGBNT100/text/` |
+| MSVR310 | `datasets/MSVR310/text/` | `QwenVL_Anno/MSVR310/text/` |
 
 Each directory contains six JSON files:
 
@@ -241,7 +252,13 @@ Each JSON file is a list of records:
 ]
 ```
 
-The `item` field must match the corresponding image filename, including its extension.
+The `item` field must match the corresponding image filename, including its extension. Redistribution details and the retained IDEA license are in [`QwenVL_Anno/README.md`](QwenVL_Anno/README.md) and [`QwenVL_Anno/LICENSE_IDEA`](QwenVL_Anno/LICENSE_IDEA).
+
+| Dataset | Image triplets | Text descriptions |
+| --- | ---: | ---: |
+| RGBNT201 | 4,787 | 14,361 |
+| RGBNT100 | 17,250 | 51,750 |
+| MSVR310 | 2,087 | 6,261 |
 
 ## Pretrained CLIP Model
 
@@ -252,6 +269,14 @@ python -c "from modeling.clip import clip; print(clip._download(clip._MODELS['Vi
 ```
 
 The expected default path is `pretrained/ViT-B-16.pt`.
+
+The [Baidu Netdisk link provided by IDEA](https://pan.baidu.com/s/1YPhaL0YgpI-TQ_pSzXHRKw) (code `52fu`) is an alternative mirror for `ViT-B-16.pt`. Regardless of the download source, verify that the file's SHA-256 is:
+
+```text
+5806e77cd80f8b59890b7e101eabd078d9fb84e6937f9e85e4ecb61988df416f
+```
+
+The bundled download command performs this checksum verification automatically; matching this checksum is what establishes byte-for-byte equivalence with the official OpenAI CLIP checkpoint.
 
 If the checkpoint is stored elsewhere, set `MODEL.PRETRAIN_PATH_T` in the dataset's `configs/<dataset>/LAMP.yml` file before training.
 
@@ -330,6 +355,16 @@ python train_net.py --config_file configs/MSVR310/LAMP.yml
 | RGBNT100 | 128 × 256 | 64 | 16 | 50 | 0.00035 |
 | MSVR310 | 128 × 256 | 64 | 4 | 50 | 0.00035 |
 
+The released FGPA settings are explicit in each dataset configuration:
+
+| Dataset | Sinkhorn ε | Maximum FGW iterations | FGPA loss weight | Prototype loss weight |
+| --- | ---: | ---: | ---: | ---: |
+| RGBNT201 | 0.1 | 50 | 0.05 | 0.10 |
+| RGBNT100 | 0.1 | 50 | 0.05 | 0.10 |
+| MSVR310 | 0.3 | 50 | 0.10 | 0.10 |
+
+The iteration value is an upper bound; the solver stops early when its transport update reaches the configured tolerance.
+
 The training entry logs the merged configuration, model structure, number of trainable parameters, and FLOPs. The best checkpoint is saved as `LAMP_best.pth` under the configured `OUTPUT_DIR`.
 
 YACS overrides can be appended to a command. For example:
@@ -343,15 +378,16 @@ bash RGBNT201.sh MODEL.DEVICE_ID 0 OUTPUT_DIR ./outputs/RGBNT201
 If you find this work useful, please consider citing it:
 
 ```bibtex
-@misc{li2026lamp,
+@inproceedings{li2026lamp,
   title  = {LAMP: Language-Modulated Geometric Preservation for Multi-Modal Object Re-Identification},
   author = {Li, Shuying and Su, Chao and Li, Yongxiang and Hu, Peng and Peng, Dezhong and Sun, Yuan},
+  booktitle = {Advances in Neural Information Processing Systems},
   year   = {2026}
 }
 ```
 
 ## License and Acknowledgements
 
-Please see `LICENSE` and retain all applicable upstream notices. This project is developed from [DeMo](https://github.com/924973292/DeMo) and uses resources or code derived from [IDEA](https://github.com/924973292/IDEA) and [CLIP](https://github.com/openai/CLIP). We also thank the RGBNT201, RGBNT100, and MSVR310 dataset authors for sharing their work.
+Please see `LICENSE` and [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md), and retain all applicable upstream notices. This project is developed from [DeMo](https://github.com/924973292/DeMo) and uses resources or code derived from [IDEA](https://github.com/924973292/IDEA) and [CLIP](https://github.com/openai/CLIP). We also thank the RGBNT201, RGBNT100, and MSVR310 dataset authors for sharing their work.
 
 For questions about the code, please open an issue in the [LAMP repository](https://github.com/lsyck123n/LAMP/issues).

@@ -3,6 +3,7 @@ import glob
 import warnings
 import os.path as osp
 from .bases_text import BaseImageDataset
+from .annotation_paths import resolve_text_annotation_dir
 import json
 
 #l
@@ -33,9 +34,10 @@ class RGBNT201_Text(BaseImageDataset):
         self.query_dir = osp.join(self.data_dir, 'test')
         self.gallery_dir = osp.join(self.data_dir, 'test')
 
-        self.train_text_dir = osp.join(self.data_dir, 'text')
-        self.query_text_dir = osp.join(self.data_dir, 'text')
-        self.gallery_text_dir = osp.join(self.data_dir, 'text')
+        text_dir = resolve_text_annotation_dir(self.data_dir, 'RGBNT201')
+        self.train_text_dir = text_dir
+        self.query_text_dir = text_dir
+        self.gallery_text_dir = text_dir
 
         self._check_before_run()
 
@@ -81,11 +83,11 @@ class RGBNT201_Text(BaseImageDataset):
         json_file_NI = osp.join(text_dir_path, prefix + '_NI.json')
         json_file_TI = osp.join(text_dir_path, prefix + '_TI.json')
 
-        with open(json_file_RGB, 'r') as f_rgb:
+        with open(json_file_RGB, 'r', encoding='utf-8') as f_rgb:
             text_annotations_RGB = json.load(f_rgb)  # 假设是列表格式
-        with open(json_file_NI, 'r') as f_ni:
+        with open(json_file_NI, 'r', encoding='utf-8') as f_ni:
             text_annotations_NI = json.load(f_ni)  # 假设是列表格式
-        with open(json_file_TI, 'r') as f_ti:
+        with open(json_file_TI, 'r', encoding='utf-8') as f_ti:
             text_annotations_TI = json.load(f_ti)  # 假设是列表格式
 
         img_paths_RGB = glob.glob(osp.join(dir_path, 'RGB', '*.jpg'))

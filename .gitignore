@@ -23,6 +23,7 @@ venv/
 /pretrained/
 
 # Training and evaluation outputs
+/output/
 outputs/
 checkpoints/
 logs/

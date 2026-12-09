@@ -56,7 +56,7 @@ class LAMP(nn.Module):
             self.tir_reduce = nn.Sequential(nn.LayerNorm(2 * self.feat_dim),
                                             nn.Linear(2 * self.feat_dim, self.feat_dim), QuickGELU())
         if self.HDM or self.ATM:
-            self.generalFusion = LanguageModulatedDynamicRouting(feat_dim=self.feat_dim, cfg=cfg)
+            self.generalFusion = LanguageModulatedDynamicRouting(feat_dim=self.feat_dim)
             self.classifier_moe = nn.Linear(num_experts * self.feat_dim, self.num_classes, bias=False)
             self.classifier_moe.apply(weights_init_classifier)
             self.bottleneck_moe = nn.BatchNorm1d(num_experts * self.feat_dim)
@@ -88,22 +88,28 @@ class LAMP(nn.Module):
         self.fgpa_loss_weight = cfg.MODEL.FGPA_LOSS_WEIGHT
         if self.use_prototype:
             fused_feat_dim = 3 * self.feat_dim
-            self.prototype_head1 = ContrastivePrototypeHead(num_classes, fused_feat_dim)
-            self.prototype_head2 = ContrastivePrototypeHead(num_classes, 3 * self.feat_dim)
             self.prototype_head3 = ContrastivePrototypeHead(num_classes, 3 * self.feat_dim)
-            self.prototype_head_fgw = FusedGeometricPrototypeAlignment(num_classes, self.feat_dim)
+            self.prototype_head_fgw = FusedGeometricPrototypeAlignment(
+                num_classes,
+                self.feat_dim,
+                sinkhorn_eps=cfg.MODEL.FGPA_SINKHORN_EPS,
+                fgw_maxiter=cfg.MODEL.FGPA_MAX_ITER,
+                fgw_tol=cfg.MODEL.FGPA_TOL,
+                fgw_damping=cfg.MODEL.FGPA_DAMPING,
+            )
             print(
                 "Prototype learning enabled: classes={}, dim={}, "
-                "prototype_weight={}, fgpa_weight={}".format(
+                "prototype_weight={}, fgpa_weight={}, fgpa_sinkhorn_eps={}, "
+                "fgpa_max_iter={}".format(
                     num_classes,
                     fused_feat_dim,
                     self.prototype_weight,
                     self.fgpa_loss_weight,
+                    cfg.MODEL.FGPA_SINKHORN_EPS,
+                    cfg.MODEL.FGPA_MAX_ITER,
                 )
             )
         else:
-            self.prototype_head1 = None
-            self.prototype_head2 = None
             self.prototype_head3 = None
             self.prototype_head_fgw = None
 
@@ -184,15 +190,9 @@ class LAMP(nn.Module):
             TI_cash, TI_global, TI_t_feas, TI_t_global = self.BACKBONE(
                 TI, text=TI_Text, cam_label=cam_label, view_label=view_label
             )
-            RGB_cash, _ = self.vlv_rgb(
-                RGB_global, RGB_cash, RGB_t_global, RGB_t_feas
-            )
-            NI_cash, _ = self.vlv_nir(
-                NI_global, NI_cash, NI_t_global, NI_t_feas
-            )
-            TI_cash, _ = self.vlv_tir(
-                TI_global, TI_cash, TI_t_global, TI_t_feas
-            )
+            RGB_cash = self.vlv_rgb(RGB_cash, RGB_t_feas)
+            NI_cash = self.vlv_nir(NI_cash, NI_t_feas)
+            TI_cash = self.vlv_tir(TI_cash, TI_t_feas)
         else:
             RGB_cash, RGB_global = self.BACKBONE(
                 RGB, cam_label=cam_label, view_label=view_label
@@ -203,6 +203,12 @@ class LAMP(nn.Module):
             TI_cash, TI_global = self.BACKBONE(
                 TI, cam_label=cam_label, view_label=view_label
             )
+
+        # Preserve the CLIP-space image globals for text-visual FGPA before
+        # modality-specific global-local reducers change their coordinates.
+        RGB_clip_global = RGB_global
+        NI_clip_global = NI_global
+        TI_clip_global = TI_global
 
         if self.GLOBAL_LOCAL:
             RGB_local = self.pool(RGB_cash.permute(0, 2, 1)).squeeze(-1)
@@ -233,13 +239,27 @@ class LAMP(nn.Module):
                     and epoch > 0
                 )
                 if prototype_enabled:
-                    loss_fgpa, _ = self.prototype_head_fgw(
+                    text_batch = torch.arange(
+                        RGB_t_feas.size(0), device=RGB_t_feas.device
+                    )
+                    RGB_t_eot = RGB_t_feas[
+                        text_batch, RGB_Text.argmax(dim=-1)
+                    ]
+                    NI_t_eot = NI_t_feas[
+                        text_batch, NI_Text.argmax(dim=-1)
+                    ]
+                    TI_t_eot = TI_t_feas[
+                        text_batch, TI_Text.argmax(dim=-1)
+                    ]
+                    loss_fgpa = self.prototype_head_fgw(
                         RGB_global, NI_global, TI_global,
-                        RGB_t_global, NI_t_global, TI_t_global,
+                        RGB_t_eot, NI_t_eot, TI_t_eot,
                         label,
+                        RGB_clip_global, NI_clip_global, TI_clip_global,
                     )
                     loss_moe = loss_moe + self.fgpa_loss_weight * loss_fgpa
 
+                if prototype_enabled:
                     loss_proto, _ = self.prototype_head3(
                         moe_feat, label, use_queue=True
                     )
@@ -282,7 +302,6 @@ class LAMP(nn.Module):
         if return_pattern == 3:
             return torch.cat([ori, moe_feat], dim=-1)
         raise ValueError("return_pattern must be 1, 2, or 3")
-
 
 __factory_T_type = {
     'vit_base_patch16_224': vit_base_patch16_224,

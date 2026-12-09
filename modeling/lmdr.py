@@ -11,42 +11,6 @@ class QuickGELU(nn.Module):
         return x * torch.sigmoid(1.702 * x)
 
 
-class PairwiseFusion(nn.Module):
-    """
-    Attention-based pairwise fusion for two modality token sequences.
-    Inputs:
-        A: (B, N_a, C)
-        B: (B, N_b, C)
-    Output:
-        F_ab: (B, N_a + N_b, C)
-    Note:
-        In the current forward path below, pairwise tokens are computed but not used
-        for global completion (kept for backward compatibility / future use).
-    """
-    def __init__(self, dim: int, num_heads: int = 8, dropout: float = 0.0):
-        super().__init__()
-        self.dim = dim
-        self.mha = nn.MultiheadAttention(embed_dim=dim, num_heads=num_heads, dropout=dropout)
-        self.norm1 = nn.LayerNorm(dim)
-        self.ffn = nn.Sequential(
-            nn.Linear(dim, dim * 4),
-            QuickGELU(),
-            nn.Linear(dim * 4, dim)
-        )
-        self.norm2 = nn.LayerNorm(dim)
-
-    def forward(self, A: torch.Tensor, B: torch.Tensor) -> torch.Tensor:
-        # A: (B, Na, C) -> (Na, B, C)
-        A_t = A.permute(1, 0, 2)
-        B_t = B.permute(1, 0, 2)
-        X = torch.cat([A_t, B_t], dim=0)  # (Na+Nb, B, C)
-        att_out, _ = self.mha(X, X, X)    # (Na+Nb, B, C)
-        X = self.norm1(X + att_out)
-        ffn_out = self.ffn(X)
-        X = self.norm2(X + ffn_out)
-        return X.permute(1, 0, 2)         # (B, Na+Nb, C)
-
-
 class GlobalCompletion(nn.Module):
     """
     Use global token as query to attend to fused tokens (or any token set).
@@ -110,12 +74,10 @@ class TextQueryRouter(nn.Module):
         gR, gN, gT: (B, C)  (typically after some cross-modal/global completion + text gating)
         tR, tN, tT: (B, C) or (C,)
     Output:
-        weights: (B, 3)  soft weights that sum to 1 across modalities
-        attn_out: (B, C) router output vector (optional, can be ignored by caller)
+        weights: (B, 3) soft weights that sum to 1 across modalities
     """
     def __init__(self, dim: int, num_heads: int = 4, dropout: float = 0.0, use_concat_text: bool = True):
         super().__init__()
-        self.dim = dim
         self.use_concat_text = use_concat_text
 
         # build text query projection
@@ -139,9 +101,9 @@ class TextQueryRouter(nn.Module):
         self,
         gR: torch.Tensor, gN: torch.Tensor, gT: torch.Tensor,
         tR: torch.Tensor, tN: torch.Tensor, tT: torch.Tensor
-    ) -> Tuple[torch.Tensor, torch.Tensor]:
+    ) -> torch.Tensor:
 
-        B, C = gR.shape
+        B = gR.shape[0]
 
         def _expand_text(t: torch.Tensor) -> torch.Tensor:
             if t.dim() == 1:
@@ -163,11 +125,10 @@ class TextQueryRouter(nn.Module):
         k = torch.stack([gR, gN, gT], dim=1).permute(1, 0, 2)      # (3, B, C)
         v = k                                                      # (3, B, C)
 
-        attn_out, attn_w = self.mha(q, k, v, need_weights=True)    # attn_out: (1,B,C), attn_w: (B,1,3)
-        attn_out = attn_out.squeeze(0)                             # (B, C)
+        _, attn_w = self.mha(q, k, v, need_weights=True)           # attn_w: (B,1,3)
         weights = attn_w.squeeze(1)                                # (B, 3), already softmaxed across 3
 
-        return weights, attn_out
+        return weights
 
 
 class LanguageModulatedDynamicRouting(nn.Module):
@@ -183,7 +144,6 @@ class LanguageModulatedDynamicRouting(nn.Module):
     def __init__(
         self,
         feat_dim: int,
-        pair_heads: int = 8,
         global_heads: int = 8,
         gate_hidden: int = None,
         gate_alpha: float = 0.5,
@@ -192,16 +152,8 @@ class LanguageModulatedDynamicRouting(nn.Module):
         router_heads: int = 8,
         router_dropout: float = 0.1,
         router_use_concat_text: bool = True,
-        cfg=None
     ):
         super().__init__()
-        self.dim = feat_dim
-
-        # kept for compatibility; not used in current main path
-        self.rn_fusion = PairwiseFusion(feat_dim, num_heads=pair_heads)
-        self.rt_fusion = PairwiseFusion(feat_dim, num_heads=pair_heads)
-        self.nt_fusion = PairwiseFusion(feat_dim, num_heads=pair_heads)
-
         self.r_global_comp = GlobalCompletion(feat_dim, num_heads=global_heads)
         self.n_global_comp = GlobalCompletion(feat_dim, num_heads=global_heads)
         self.t_global_comp = GlobalCompletion(feat_dim, num_heads=global_heads)
@@ -251,14 +203,8 @@ class LanguageModulatedDynamicRouting(nn.Module):
         self,
         RGB_cash: torch.Tensor, NI_cash: torch.Tensor, TI_cash: torch.Tensor,
         RGB_global: torch.Tensor, NI_global: torch.Tensor, TI_global: torch.Tensor,
-        t_R: torch.Tensor, t_N: torch.Tensor, t_T: torch.Tensor, return_weights: bool = False
+        t_R: torch.Tensor, t_N: torch.Tensor, t_T: torch.Tensor
     ):
-        # Pairwise fusion tokens (computed but not used in current main path)
-        _ = self.rn_fusion(RGB_cash, NI_cash)  # RN_tokens
-        _ = self.rt_fusion(RGB_cash, TI_cash)  # RT_tokens
-        _ = self.nt_fusion(NI_cash, TI_cash)   # NT_tokens
-
-        # Current main path: use all tokens concatenated for global completion
         all_tokens = torch.cat([RGB_cash, NI_cash, TI_cash], dim=1)  # (B, S, C)
 
         # Global completion: each modality global attends to token set (shared K/V)
@@ -272,7 +218,7 @@ class LanguageModulatedDynamicRouting(nn.Module):
         gT_hat, gateT = self.text_gate_t(gT_tilde, t_T)
 
         # Router weights: text as Query, modality globals as Key/Value (Scheme B)
-        weights, _router_out = self.router(gR_hat, gN_hat, gT_hat, t_R, t_N, t_T)  # weights: (B,3)
+        weights = self.router(gR_hat, gN_hat, gT_hat, t_R, t_N, t_T)
         wR = weights[:, 0:1]
         wN = weights[:, 1:2]
         wT = weights[:, 2:3]
@@ -305,10 +251,6 @@ class LanguageModulatedDynamicRouting(nn.Module):
             loss_gate_ent = self.gate_entropy_weight * ent_mean
             total_loss = loss_gate_l1 + loss_gate_ent
 
-            if return_weights:
-                return fused_concat, total_loss, weights
             return fused_concat, total_loss
 
-        if return_weights:
-            return fused_concat, weights
         return fused_concat
