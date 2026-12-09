@@ -399,7 +399,7 @@ class ResidualAttentionBlock(nn.Module):
             else:
                 return self.forward_ori(x)
         else:
-            # DeMo only use this branch
+            # Default CLIP transformer path without prompts or adapters.
             return self.forward_ori(x)
 
 
@@ -669,7 +669,7 @@ def build_model(cfg, state_dict: dict, h_resolution: int, w_resolution: int, vis
     vocab_size = state_dict["token_embedding.weight"].shape[0]
     transformer_width = state_dict["ln_final.weight"].shape[0]
     transformer_heads = transformer_width // 64
-    transformer_layers = len(set(k.split(".")[2] for k in state_dict if k.startswith(f"transformer.resblocks")))
+    transformer_layers = len(set(k.split(".")[2] for k in state_dict if k.startswith("transformer.resblocks")))
 
     model = CLIP(cfg,
                  embed_dim,
@@ -694,11 +694,11 @@ def build_model(cfg, state_dict: dict, h_resolution: int, w_resolution: int, vis
 
     # model.load_state_dict(state_dict, strict=False)
     try:
-        print(f"Successfully load ckpt!")
+        print("Successfully load ckpt!")
         incompatibleKeys = model.load_state_dict(state_dict, strict=False)
         print(incompatibleKeys)
-    except Exception as e:
-        print(f"Failed loading checkpoint!")
+    except Exception:
+        print("Failed loading checkpoint!")
     return model.eval()
 
 

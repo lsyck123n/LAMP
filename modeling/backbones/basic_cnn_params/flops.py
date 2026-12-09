@@ -46,7 +46,7 @@ def give_supported_ops():
             "aten::adaptive_max_pool2d": elementwise_flop_counter(1, 0),
             "prim::PythonOp.CrossScan": None,  # just some add or reshape transform
             "prim::PythonOp.CrossMerge": None,  # just some add or reshape transform
-            # No use in DeMo
+            # Optional operators not used by the released model.
             # "prim::PythonOp.SelectiveScanMamba": selective_scan_flop_jit,
             # "prim::PythonOp.SelectiveScanOflex": selective_scan_flop_jit,
             # "prim::PythonOp.SelectiveScanCore": selective_scan_flop_jit,

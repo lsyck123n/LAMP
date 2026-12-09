@@ -32,7 +32,7 @@ class LAMP(nn.Module):
         self.num_instance = cfg.DATALOADER.NUM_INSTANCE
         self.camera = camera_num
         self.view = view_num
-        num_experts = 3
+        num_modalities = 3
         if self.isText:
             self.vlv_rgb = SemanticAssistedFeatureEncoder(feat_dim=self.feat_dim, text_dim=self.feat_dim)
             self.vlv_nir = SemanticAssistedFeatureEncoder(feat_dim=self.feat_dim, text_dim=self.feat_dim)
@@ -43,10 +43,8 @@ class LAMP(nn.Module):
         self.ID_LOSS_TYPE = cfg.MODEL.ID_LOSS_TYPE
         self.image_size = cfg.INPUT.SIZE_TRAIN
         self.miss_type = cfg.TEST.MISS
-        self.HDM = cfg.MODEL.HDM
-        self.ATM = cfg.MODEL.ATM
+        self.use_lmdr = cfg.MODEL.USE_LMDR
         self.GLOBAL_LOCAL = cfg.MODEL.GLOBAL_LOCAL
-        self.head = cfg.MODEL.HEAD
         if self.GLOBAL_LOCAL:
             self.pool = nn.AdaptiveAvgPool1d(1)
             self.rgb_reduce = nn.Sequential(nn.LayerNorm(2 * self.feat_dim),
@@ -55,11 +53,13 @@ class LAMP(nn.Module):
                                             nn.Linear(2 * self.feat_dim, self.feat_dim), QuickGELU())
             self.tir_reduce = nn.Sequential(nn.LayerNorm(2 * self.feat_dim),
                                             nn.Linear(2 * self.feat_dim, self.feat_dim), QuickGELU())
-        if self.HDM or self.ATM:
+        if self.use_lmdr:
             self.generalFusion = LanguageModulatedDynamicRouting(feat_dim=self.feat_dim)
-            self.classifier_moe = nn.Linear(num_experts * self.feat_dim, self.num_classes, bias=False)
+            # Retain these two attribute names so existing LAMP checkpoints keep
+            # the same state_dict keys; the active representation is LMDR fusion.
+            self.classifier_moe = nn.Linear(num_modalities * self.feat_dim, self.num_classes, bias=False)
             self.classifier_moe.apply(weights_init_classifier)
-            self.bottleneck_moe = nn.BatchNorm1d(num_experts * self.feat_dim)
+            self.bottleneck_moe = nn.BatchNorm1d(num_modalities * self.feat_dim)
             self.bottleneck_moe.bias.requires_grad_(False)
             self.bottleneck_moe.apply(weights_init_kaiming)
         if self.direct:
@@ -220,7 +220,7 @@ class LAMP(nn.Module):
 
         ori = torch.cat([RGB_global, NI_global, TI_global], dim=-1)
 
-        if self.HDM or self.ATM:
+        if self.use_lmdr:
             if not self.isText:
                 raise RuntimeError("The LAMP fusion branch requires text features")
 
@@ -231,7 +231,7 @@ class LAMP(nn.Module):
             )
 
             if self.training:
-                moe_feat, loss_moe = fusion_output
+                fusion_feat, fusion_loss = fusion_output
                 prototype_enabled = (
                     self.use_prototype
                     and label is not None
@@ -257,35 +257,35 @@ class LAMP(nn.Module):
                         label,
                         RGB_clip_global, NI_clip_global, TI_clip_global,
                     )
-                    loss_moe = loss_moe + self.fgpa_loss_weight * loss_fgpa
+                    fusion_loss = fusion_loss + self.fgpa_loss_weight * loss_fgpa
 
                 if prototype_enabled:
                     loss_proto, _ = self.prototype_head3(
-                        moe_feat, label, use_queue=True
+                        fusion_feat, label, use_queue=True
                     )
-                    loss_moe = loss_moe + self.prototype_weight * loss_proto
+                    fusion_loss = fusion_loss + self.prototype_weight * loss_proto
 
-                moe_score = self.classifier_moe(self.bottleneck_moe(moe_feat))
+                fusion_score = self.classifier_moe(self.bottleneck_moe(fusion_feat))
             else:
-                moe_feat = fusion_output
+                fusion_feat = fusion_output
 
         if self.training:
             if self.direct:
                 ori_score = self.classifier(self.bottleneck(ori))
-                if self.HDM or self.ATM:
-                    return moe_score, moe_feat, ori_score, ori, loss_moe
+                if self.use_lmdr:
+                    return fusion_score, fusion_feat, ori_score, ori, fusion_loss
                 return ori_score, ori
 
             RGB_ori_score = self.classifier_r(self.bottleneck_r(RGB_global))
             NI_ori_score = self.classifier_n(self.bottleneck_n(NI_global))
             TI_ori_score = self.classifier_t(self.bottleneck_t(TI_global))
-            if self.HDM or self.ATM:
+            if self.use_lmdr:
                 return (
-                    moe_score, moe_feat,
+                    fusion_score, fusion_feat,
                     RGB_ori_score, RGB_global,
                     NI_ori_score, NI_global,
                     TI_ori_score, TI_global,
-                    loss_moe,
+                    fusion_loss,
                 )
             return (
                 RGB_ori_score, RGB_global,
@@ -293,14 +293,14 @@ class LAMP(nn.Module):
                 TI_ori_score, TI_global,
             )
 
-        if not (self.HDM or self.ATM):
+        if not self.use_lmdr:
             return ori
         if return_pattern == 1:
             return ori
         if return_pattern == 2:
-            return moe_feat
+            return fusion_feat
         if return_pattern == 3:
-            return torch.cat([ori, moe_feat], dim=-1)
+            return torch.cat([ori, fusion_feat], dim=-1)
         raise ValueError("return_pattern must be 1, 2, or 3")
 
 __factory_T_type = {

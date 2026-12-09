@@ -43,7 +43,7 @@ def do_train(cfg,
     else:
         evaluator = R1_mAP_eval(num_query, max_rank=50, feat_norm=cfg.TEST.FEAT_NORM)
     scaler = amp.GradScaler()
-    test_sign = cfg.MODEL.HDM or cfg.MODEL.ATM
+    fusion_enabled = cfg.MODEL.USE_LMDR
     # train
     best_index = {'mAP': 0, "Rank-1": 0, 'Rank-5': 0, 'Rank-10': 0}
     for epoch in range(1, epochs + 1):
@@ -138,7 +138,7 @@ def do_train(cfg,
                 if dist.get_rank() == 0:
                     training_neat_eval(cfg, model, val_loader, device, evaluator, epoch, logger)
             else:
-                if test_sign:
+                if fusion_enabled:
                     _, _ = training_neat_eval(cfg, model, val_loader, device, evaluator, epoch, logger,
                                               return_pattern=1)
                     _, _ = training_neat_eval(cfg, model, val_loader, device, evaluator, epoch, logger,
@@ -186,11 +186,11 @@ def do_inference(cfg,
     model.eval()
     logger.info("~" * 50)
     if return_pattern == 1:
-        logger.info("Current is the ori feature testing!")
+        logger.info("Evaluating original concatenated features.")
     elif return_pattern == 2:
-        logger.info("Current is the moe feature testing!")
+        logger.info("Evaluating LMDR fusion features.")
     else:
-        logger.info("Current is the [moe,ori] feature testing!")
+        logger.info("Evaluating concatenated original and LMDR fusion features.")
     logger.info("~" * 50)
     for n_iter, (img, pid, camid, camids, target_view, imgpath, text) in enumerate(val_loader):
         with torch.no_grad():
@@ -231,11 +231,11 @@ def training_neat_eval(cfg,
     model.eval()
     logger.info("~" * 50)
     if return_pattern == 1:
-        logger.info("Current is the ori feature testing!")
+        logger.info("Evaluating original concatenated features.")
     elif return_pattern == 2:
-        logger.info("Current is the moe feature testing!")
+        logger.info("Evaluating LMDR fusion features.")
     else:
-        logger.info("Current is the [moe,ori] feature testing!")
+        logger.info("Evaluating concatenated original and LMDR fusion features.")
     logger.info("~" * 50)
     for n_iter, (img, vid, camid, camids, target_view, _,text) in enumerate(val_loader):
         with torch.no_grad():

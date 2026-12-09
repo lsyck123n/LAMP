@@ -32,8 +32,7 @@ _C.MODEL.PROMPT = False # From MambaPro
 _C.MODEL.ADAPTER = False # From MambaPro
 _C.MODEL.FORWARD = 'old'  # Forward function type in the backbone (options: 'cls return' or 'patch return')
 _C.MODEL.FROZEN = False # whether to freeze the backbone
-_C.MODEL.HDM = False # whether to enable the fusion branch retained by LAMP
-_C.MODEL.ATM = False # whether to enable the fusion branch retained by LAMP
+_C.MODEL.USE_LMDR = False # whether to enable Language-Modulated Dynamic Routing
 # If train with label smooth, options: 'on', 'off'
 _C.MODEL.IF_LABELSMOOTH = 'on'
 # If train with the contact feature
@@ -46,8 +45,6 @@ _C.MODEL.ATT_DROP_RATE = 0.0
 _C.MODEL.TRANSFORMER_TYPE = 'vit_base_patch16_224'
 _C.MODEL.STRIDE_SIZE = [16, 16]
 _C.MODEL.GLOBAL_LOCAL = False # Whether to use local information in LAMP
-_C.MODEL.HEAD = 12 # Number of heads in the ATMoE
-
 # SIE Parameter
 _C.MODEL.SIE_COE = 3.0
 _C.MODEL.SIE_CAMERA = True

@@ -11,9 +11,7 @@ MODEL:
   PREFIX: True
   TEXT_PROMPT: 2
   GLOBAL_LOCAL: True
-  HDM: True
-  ATM: True
-  HEAD: 8
+  USE_LMDR: True
   INVERSE: False
   isText: True
   USE_PROTOTYPE: True
