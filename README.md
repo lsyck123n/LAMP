@@ -355,16 +355,6 @@ python train_net.py --config_file configs/MSVR310/LAMP.yml
 | RGBNT100 | 128 × 256 | 64 | 16 | 50 | 0.00035 |
 | MSVR310 | 128 × 256 | 64 | 4 | 50 | 0.00035 |
 
-The released FGPA settings are explicit in each dataset configuration:
-
-| Dataset | Sinkhorn ε | Maximum FGW iterations | FGPA loss weight | Prototype loss weight |
-| --- | ---: | ---: | ---: | ---: |
-| RGBNT201 | 0.1 | 50 | 0.05 | 0.10 |
-| RGBNT100 | 0.1 | 50 | 0.05 | 0.10 |
-| MSVR310 | 0.3 | 50 | 0.10 | 0.10 |
-
-The iteration value is an upper bound; the solver stops early when its transport update reaches the configured tolerance.
-
 The training entry logs the merged configuration, model structure, number of trainable parameters, and FLOPs. The best checkpoint is saved as `LAMP_best.pth` under the configured `OUTPUT_DIR`.
 
 YACS overrides can be appended to a command. For example:
