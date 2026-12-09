@@ -262,7 +262,7 @@ The `item` field must match the corresponding image filename, including its exte
 
 ## Pretrained CLIP Model
 
-LAMP uses the official CLIP ViT-B/16 checkpoint. Download and verify it through the bundled CLIP utility:
+LAMP uses the official CLIP ViT-B/16 checkpoint. Download it through the bundled CLIP utility:
 
 ```bash
 python -c "from modeling.clip import clip; print(clip._download(clip._MODELS['ViT-B-16'], root='./pretrained'))"
@@ -270,13 +270,7 @@ python -c "from modeling.clip import clip; print(clip._download(clip._MODELS['Vi
 
 The expected default path is `pretrained/ViT-B-16.pt`.
 
-The [Baidu Netdisk link provided by IDEA](https://pan.baidu.com/s/1YPhaL0YgpI-TQ_pSzXHRKw) (code `52fu`) is an alternative mirror for `ViT-B-16.pt`. Regardless of the download source, verify that the file's SHA-256 is:
-
-```text
-5806e77cd80f8b59890b7e101eabd078d9fb84e6937f9e85e4ecb61988df416f
-```
-
-The bundled download command performs this checksum verification automatically; matching this checksum is what establishes byte-for-byte equivalence with the official OpenAI CLIP checkpoint.
+The [Baidu Netdisk link provided by IDEA](https://pan.baidu.com/s/1YPhaL0YgpI-TQ_pSzXHRKw) (code `52fu`) is an alternative mirror for `ViT-B-16.pt`.
 
 If the checkpoint is stored elsewhere, set `MODEL.PRETRAIN_PATH_T` in the dataset's `configs/<dataset>/LAMP.yml` file before training.
 
