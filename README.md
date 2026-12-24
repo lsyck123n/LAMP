@@ -362,11 +362,14 @@ bash RGBNT201.sh MODEL.DEVICE_ID 0 OUTPUT_DIR ./outputs/RGBNT201
 If you find this work useful, please consider citing it:
 
 ```bibtex
-@inproceedings{li2026lamp,
-  title  = {LAMP: Language-Modulated Geometric Preservation for Multi-Modal Object Re-Identification},
-  author = {Li, Shuying and Su, Chao and Li, Yongxiang and Hu, Peng and Peng, Dezhong and Sun, Yuan},
-  booktitle = {Advances in Neural Information Processing Systems},
-  year   = {2026}
+@misc{li2026lamplanguagemodulatedgeometricpreservation,
+      title={LAMP: Language-Modulated Geometric Preservation for Multi-Modal Object Re-Identification}, 
+      author={Shuying Li and Chao Su and Yongxiang Li and Peng Hu and Dezhong Peng and Yuan Sun},
+      year={2026},
+      eprint={2612.37443},
+      archivePrefix={arXiv},
+      primaryClass={cs.CV},
+      url={https://arxiv.org/abs/2612.37443}, 
 }
 ```
 
